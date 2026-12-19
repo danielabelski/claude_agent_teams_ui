@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   probe:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/win-probe'
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/ci/win-probe')
     name: Windows probe (${{ inputs.runner }})
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 25
