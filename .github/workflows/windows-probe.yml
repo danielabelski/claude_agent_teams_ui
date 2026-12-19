@@ -1,0 +1,70 @@
+name: Windows probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Command to run at the repo root after install and Host build
+        required: true
+        type: string
+      runner:
+        description: Windows runner
+        required: true
+        default: windows-latest
+        type: choice
+        options:
+          - windows-latest
+          - windows-11-arm
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/win-probe'
+    name: Windows probe (${{ inputs.runner }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      AGENT_TEAMS_INSTALL_PROFILE: node-ci
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - name: Enable Windows long paths
+        shell: pwsh
+        run: git config --global core.longpaths true
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: node ./scripts/ci/install-dependencies-with-retry.mjs
+
+      - name: Build Host
+        run: pnpm --filter @agent-teams/legacy-agent-host build
+
+      - name: Run command
+        shell: bash
+        env:
+          PROBE_COMMAND: ${{ inputs.command }}
+        run: |
+          mkdir -p probe-logs
+          bash -c "$PROBE_COMMAND" 2>&1 | tee probe-logs/command.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-probe-logs
+          path: probe-logs
+          if-no-files-found: ignore
