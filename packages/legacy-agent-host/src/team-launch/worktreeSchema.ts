@@ -10,8 +10,9 @@ const path = z
 // Exact decimal u64 from a bigint stat; numbers would round NTFS file ids above 2^53.
 const statId = z
   .string()
-  .regex(/^(?:0|[1-9][0-9]{0,19})$/)
-  .refine((value) => BigInt(value) <= 0xffff_ffff_ffff_ffffn);
+  .refine(
+    (value) => /^(?:0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn
+  );
 const identity = z
   .object({
     path,
