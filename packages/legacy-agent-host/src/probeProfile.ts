@@ -22,7 +22,7 @@ if (process.platform === 'win32' && existsSync(marker)) {
   const stop = (label: string): void => {
     session.post('Profiler.stop', (error, result) => {
       if (error || !result) return log({ event: 'prof-error', label, error: String(error) });
-      const { nodes, samples, timeDeltas } = result.profile;
+      const { nodes } = result.profile; const samples = result.profile.samples ?? []; const timeDeltas = result.profile.timeDeltas ?? [];
       const byId = new Map<number, (typeof nodes)[number]>();
       const parent = new Map<number, number>();
       for (const node of nodes) {
