@@ -1,0 +1,95 @@
+name: Windows probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Command to run at the repo root after install and Host build
+        required: true
+        type: string
+      runner:
+        description: Windows runner
+        required: true
+        default: windows-latest
+        type: choice
+        options:
+          - windows-latest
+          - windows-2022
+          - windows-11-arm
+      profile:
+        description: Install profile (node-ci or desktop)
+        required: false
+        default: node-ci
+        type: string
+      pre:
+        description: Optional bash staging commands run before the command
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/ci/win-probe')
+    name: Windows probe (${{ inputs.runner }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      AGENT_TEAMS_INSTALL_PROFILE: ${{ inputs.profile }}
+      ELECTRON_SKIP_BINARY_DOWNLOAD: ${{ inputs.profile == 'desktop' && '0' || '1' }}
+    steps:
+      - name: Enable Windows long paths
+        shell: pwsh
+        run: git config --global core.longpaths true
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: node ./scripts/ci/install-dependencies-with-retry.mjs
+
+      - name: Build Host
+        run: pnpm --filter @agent-teams/legacy-agent-host build
+
+      - name: Windows native build environment
+        if: inputs.runner != 'windows-11-arm'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Stage
+        if: inputs.pre != ''
+        shell: bash
+        env:
+          PROBE_PRE: ${{ inputs.pre }}
+          GH_TOKEN: ${{ secrets.RUNTIME_BUILD_DISPATCH_TOKEN || github.token }}
+        run: bash -c "$PROBE_PRE"
+
+      - name: Run command
+        shell: bash
+        env:
+          PROBE_COMMAND: ${{ inputs.command }}
+        run: |
+          mkdir -p probe-logs
+          bash -c "$PROBE_COMMAND" 2>&1 | tee probe-logs/command.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-probe-logs
+          path: probe-logs
+          if-no-files-found: ignore
