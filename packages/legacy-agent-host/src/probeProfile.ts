@@ -1,6 +1,8 @@
 // PROBE ONLY (ci/win-probe-r2): CPU profile summary of the Host process.
 import { Session } from 'node:inspector';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { syncBuiltinESMExports } from 'node:module';
 
 const marker = 'C:\\probe-prof-enable';
 if (process.platform === 'win32' && existsSync(marker)) {
@@ -8,6 +10,31 @@ if (process.platform === 'win32' && existsSync(marker)) {
   const log = (value: unknown): void => {
     try { appendFileSync(out, JSON.stringify(value) + '\n'); } catch { /* probe only */ }
   };
+  const fsm = createRequire(import.meta.url)('node:fs') as Record<string, any>;
+  const stats = new Map<string, { n: number; ms: number }>();
+  const wrap = (obj: Record<string, any>, name: string, label: string): void => {
+    const orig = obj[name];
+    obj[name] = function (this: unknown, ...args: unknown[]) {
+      const t = performance.now();
+      try { return orig.apply(this, args); } finally {
+        const key = label + ' ' + String(args[0]);
+        const row = stats.get(key) ?? { n: 0, ms: 0 };
+        row.n++; row.ms += performance.now() - t; stats.set(key, row);
+      }
+    };
+    Object.assign(obj[name], orig);
+  };
+  wrap(fsm, 'lstatSync', 'lstat');
+  wrap(fsm, 'statSync', 'stat');
+  wrap(fsm, 'realpathSync', 'realpath');
+  wrap(fsm.realpathSync, 'native', 'realpath.native');
+  syncBuiltinESMExports();
+  setInterval(() => {
+    let n = 0, ms = 0;
+    for (const r of stats.values()) { n += r.n; ms += r.ms; }
+    const top = [...stats].sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([k, v]) => [k.slice(0, 200), v.n, Math.round(v.ms)]);
+    log({ event: 'fs-stats', t: new Date().toISOString(), n, ms: Math.round(ms), distinct: stats.size, top });
+  }, 20_000).unref();
   const session = new Session();
   session.connect();
   const startAt = Date.now();
