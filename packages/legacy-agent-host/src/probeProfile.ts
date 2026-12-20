@@ -53,5 +53,11 @@ if (process.platform === 'win32' && existsSync(marker)) {
       log({ event: 'prof-summary', label, pid: process.pid, totalMs: Math.round(total), wallMs: Date.now() - startAt, self: top(self, 25), inclusive: top(incl, 60) });
     });
   };
-  setTimeout(() => stop('t+60'), 65_000).unref();
+  let window = 0;
+  const cycle = (): void => {
+    stop('w' + window);
+    if (++window >= 6) return;
+    session.post('Profiler.start', () => setTimeout(cycle, 40_000).unref());
+  };
+  setTimeout(cycle, 45_000).unref();
 }
