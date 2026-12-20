@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './probeProfile.js';
 import { createHostServer } from './index.js';
 
 const major = Number(process.versions.node.split('.')[0]);
