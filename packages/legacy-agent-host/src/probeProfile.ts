@@ -11,6 +11,8 @@ if (process.platform === 'win32' && existsSync(marker)) {
     try { appendFileSync(out, JSON.stringify(value) + '\n'); } catch { /* probe only */ }
   };
   const fsm = createRequire(import.meta.url)('node:fs') as Record<string, any>;
+  const counters: Record<string, number> = {};
+  (globalThis as any).__probeCount = (k: string): void => { counters[k] = (counters[k] ?? 0) + 1; };
   const stacks = new Map<string, number>();
   const stats = new Map<string, { n: number; ms: number }>();
   const wrap = (obj: Record<string, any>, name: string, label: string): void => {
@@ -41,6 +43,7 @@ if (process.platform === 'win32' && existsSync(marker)) {
     let n = 0, ms = 0;
     for (const r of stats.values()) { n += r.n; ms += r.ms; }
     const top = [...stats].sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([k, v]) => [k.slice(0, 200), v.n, Math.round(v.ms)]);
+    log({ event: 'counters', counters });
     log({ event: 'stacks', top: [...stacks].sort((a, b) => b[1] - a[1]).slice(0, 8) });
     log({ event: 'fs-stats', t: new Date().toISOString(), n, ms: Math.round(ms), distinct: stats.size, top });
   }, 20_000).unref();

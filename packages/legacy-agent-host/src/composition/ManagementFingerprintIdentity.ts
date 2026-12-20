@@ -122,6 +122,7 @@ export class ManagementFingerprintIdentity {
             isGenuineManagementCommandStore(this.commands) &&
             isAcquiredProfileWriterCheck(this.assertWriter) &&
             isRuntimeSourcePlainData(saved);
+          (globalThis as any).__probeCount?.('assertOriginal host=' + hostOwned + ' store=' + isGenuineManagementCommandStore(this.commands) + ' writer=' + isAcquiredProfileWriterCheck(this.assertWriter) + ' plain=' + isRuntimeSourcePlainData(saved));
           this.assertIdentityCurrent();
           header.assertCurrent();
           const current = this.commands.readCanonical
