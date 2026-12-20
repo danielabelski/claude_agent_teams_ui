@@ -11,11 +11,19 @@ if (process.platform === 'win32' && existsSync(marker)) {
     try { appendFileSync(out, JSON.stringify(value) + '\n'); } catch { /* probe only */ }
   };
   const fsm = createRequire(import.meta.url)('node:fs') as Record<string, any>;
+  const stacks = new Map<string, number>();
   const stats = new Map<string, { n: number; ms: number }>();
   const wrap = (obj: Record<string, any>, name: string, label: string): void => {
     const orig = obj[name];
     obj[name] = function (this: unknown, ...args: unknown[]) {
       const t = performance.now();
+      if (label === 'realpath.native' && String(args[0]).endsWith('host\\store')) {
+        const old = Error.stackTraceLimit; Error.stackTraceLimit = 14;
+        const st = (new Error().stack ?? '').split('\n').slice(2).map((l) => l.trim().replace(/^at /, '').replace(/\(.*[\\/]dist[\\/]/, '(').replace(/\)$/, ''));
+        Error.stackTraceLimit = old;
+        const k = st.join(' < ');
+        stacks.set(k, (stacks.get(k) ?? 0) + 1);
+      }
       try { return orig.apply(this, args); } finally {
         const key = label + ' ' + String(args[0]);
         const row = stats.get(key) ?? { n: 0, ms: 0 };
@@ -33,6 +41,7 @@ if (process.platform === 'win32' && existsSync(marker)) {
     let n = 0, ms = 0;
     for (const r of stats.values()) { n += r.n; ms += r.ms; }
     const top = [...stats].sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([k, v]) => [k.slice(0, 200), v.n, Math.round(v.ms)]);
+    log({ event: 'stacks', top: [...stacks].sort((a, b) => b[1] - a[1]).slice(0, 8) });
     log({ event: 'fs-stats', t: new Date().toISOString(), n, ms: Math.round(ms), distinct: stats.size, top });
   }, 20_000).unref();
   const session = new Session();
